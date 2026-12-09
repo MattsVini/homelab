@@ -1,0 +1,14 @@
+version: 2
+ethernets:
+  wan:
+    match: {macaddress: "52:54:00:10:00:02"}
+    set-name: wan
+    dhcp4: true            # reserva DHCP do libvirt -> 10.10.0.2
+  lan:
+    match: {macaddress: "52:54:00:20:00:01"}
+    set-name: lan
+    addresses: [10.20.0.1/24]
+  dmz:
+    match: {macaddress: "52:54:00:30:00:01"}
+    set-name: dmz
+    addresses: [10.30.0.1/24]
