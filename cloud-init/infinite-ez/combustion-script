@@ -1,0 +1,31 @@
+#!/bin/bash
+# combustion: network
+# Primeiro boot do openSUSE MicroOS (roda uma vez, dentro de um snapshot novo).
+set -euxo pipefail
+exec > >(tee /dev/console) 2>&1
+
+mount /home || true
+mount /var || true
+
+echo infinite-ez > /etc/hostname
+zypper --non-interactive install --no-recommends sudo tar gzip
+
+useradd -m -s /bin/bash admin # esta imagem não tem grupo wheel; o sudo vem de /etc/sudoers.d
+echo 'admin:${ADMIN_PASS_HASH}' | chpasswd -e
+install -d -m 700 -o admin -g users /home/admin/.ssh
+echo '${SSH_PUBKEY}' > /home/admin/.ssh/authorized_keys
+chown admin:users /home/admin/.ssh/authorized_keys
+chmod 600 /home/admin/.ssh/authorized_keys
+echo 'admin ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/admin
+chmod 440 /etc/sudoers.d/admin
+
+# Só baixa e confere o binário. O sys-install é rodado por scripts/setup-infinite.sh.
+# v0.1.4: o sys-install da v0.1.5 e da v0.1.9 falha com InvalidCgroupDelegateConfPath.
+mkdir -p /var/infinite
+curl -fsSL -o /var/infinite/ez.tar.gz https://github.com/goinfinite/ez-issue-tracker/releases/download/v0.1.4/ez_0-1-4_x86_64.tar.gz
+echo "8d84b6ccdf4e5096e63dbe45bf09623f7490d08d5a270d2b91c99022b0d28223  /var/infinite/ez.tar.gz" | sha256sum -c -
+tar -xzf /var/infinite/ez.tar.gz -C /var/infinite
+chmod +x /var/infinite/ez
+
+systemctl enable sshd
+command -v restorecon >/dev/null && restorecon -R /home/admin /etc/sudoers.d || true
