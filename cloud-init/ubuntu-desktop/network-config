@@ -1,0 +1,6 @@
+version: 2
+ethernets:
+  lan0:
+    match: {macaddress: "52:54:00:20:00:10"}
+    set-name: lan0
+    dhcp4: true            # reserva no dnsmasq do roteador -> 10.20.0.10

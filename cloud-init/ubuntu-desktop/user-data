@@ -1,0 +1,106 @@
+#cloud-config
+hostname: ubuntu-desktop
+fqdn: ubuntu-desktop.homelab.lan
+timezone: America/Sao_Paulo
+locale: pt_BR.UTF-8
+users:
+  - name: admin
+    primary_group: users # no Ubuntu já existe um grupo "admin", e o useradd falharia
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    passwd: "${ADMIN_PASS_HASH}"
+    ssh_authorized_keys: ["${SSH_PUBKEY}"]
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages:
+  - linux-generic
+  - language-pack-pt
+  - xubuntu-core
+  - spice-vdagent
+  - php-cli
+  - apache2
+  - libapache2-mod-php
+  - php-mysql
+  - podman
+  - curl
+  - gnupg
+write_files:
+  - path: /var/www/html/index.php
+    defer: true
+    content: |
+      <!doctype html>
+      <html lang="pt-BR"><meta charset="utf-8"><title>Homelab - PHP</title>
+      <h1>PHP funcionando no <?= htmlspecialchars(gethostname()) ?></h1>
+      <p>PHP <?= PHP_VERSION ?> com <?= htmlspecialchars($_SERVER['SERVER_SOFTWARE']) ?></p>
+      <p>Agora: <?= date('d/m/Y H:i:s') ?></p>
+      </html>
+  - path: /etc/systemd/system/hl-infinite-os.service
+    defer: true
+    content: |
+      [Unit]
+      Description=Cria o contêiner do Infinite OS
+      Wants=network-online.target
+      After=network-online.target
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      # Na LAN (rede confiável) o painel 1618 fica aberto, para o Debian conseguir acessar.
+      ExecStart=/bin/sh -c 'podman container exists infinite-os || podman run -d --name infinite-os --restart=always --env PRIMARY_VHOST=ubuntu-desktop.homelab.lan -p 8080:80 -p 8443:443 -p 1618:1618 docker.io/goinfinite/os:latest'
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/lightdm/lightdm.conf.d/50-homelab.conf
+    defer: true
+    content: |
+      [Seat:*]
+      autologin-user=admin
+      autologin-session=xubuntu
+      user-session=xubuntu
+  # Com aceleração gráfica, o Firefox deixava a tela preta nesta VM.
+  - path: /etc/environment
+    append: true
+    defer: true
+    content: |
+      LIBGL_ALWAYS_SOFTWARE=1
+      MOZ_WEBRENDER=0
+  - path: /etc/xdg/autostart/hl-tela-sempre-ligada.desktop
+    defer: true
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Tela sempre ligada
+      Exec=xset s off -dpms
+  # Firefox em .deb, do repositório da Mozilla: o snap do Ubuntu pesaria em 2 GiB de RAM.
+  - path: /etc/apt/preferences.d/mozilla
+    defer: true
+    content: |
+      Package: *
+      Pin: origin packages.mozilla.org
+      Pin-Priority: 1000
+  - path: /root/install-firefox.sh
+    permissions: "0700"
+    defer: true
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      install -d -m 755 /etc/apt/keyrings
+      curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+      # Sem pipe: o gpg sai com erro na 1a execução (sem chaveiro), mesmo lendo a chave.
+      chave="$(gpg -n -q --import --import-options import-show /etc/apt/keyrings/packages.mozilla.org.asc 2>/dev/null || true)"
+      [[ $chave == *35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3* ]] || { echo "Chave da Mozilla não confere"; exit 1; }
+      echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" \
+        > /etc/apt/sources.list.d/mozilla.list
+      apt-get update
+      apt-get install -y firefox firefox-l10n-pt-br
+runcmd:
+  - [bash, /root/install-firefox.sh]
+  - apt-get -y purge light-locker # sem bloqueio de tela: VM de laboratório, só na rede virtual
+  - systemctl set-default graphical.target
+  - systemctl enable lightdm
+  - rm -f /var/www/html/index.html
+  - [bash, -c, "echo 'date.timezone = America/Sao_Paulo' > /etc/php/8.3/apache2/conf.d/90-homelab.ini"]
+  - systemctl restart apache2
+  - systemctl enable podman-restart.service hl-infinite-os.service
+  - command -v firefox # última linha: sem Firefox, o cloud-init termina com erro
