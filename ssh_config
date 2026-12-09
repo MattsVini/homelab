@@ -1,0 +1,30 @@
+# Uso: ssh -F ~/homelab/ssh_config hl-router | wordpress
+Host *
+    User admin
+    IdentityFile ~/homelab/keys/homelab_ed25519
+    IdentitiesOnly yes
+    UserKnownHostsFile ~/homelab/build/known_hosts
+    StrictHostKeyChecking accept-new
+
+Host hl-router
+    HostName 10.10.0.2
+
+Host ubuntu-desktop
+    HostName 10.20.0.10
+    ProxyJump hl-router
+
+Host debian-desktop
+    HostName 10.20.0.20
+    ProxyJump hl-router
+
+Host wordpress
+    HostName 10.30.0.10
+    ProxyJump hl-router
+
+Host infinite-os
+    HostName 10.30.0.20
+    ProxyJump hl-router
+
+Host infinite-ez
+    HostName 10.30.0.30
+    ProxyJump hl-router

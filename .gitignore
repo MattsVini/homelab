@@ -1,0 +1,7 @@
+images/
+keys/
+secrets/
+build/
+*.qcow2
+*.img
+*.iso
