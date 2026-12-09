@@ -1,0 +1,85 @@
+#cloud-config
+hostname: debian-desktop
+fqdn: debian-desktop.homelab.lan
+timezone: America/Sao_Paulo
+users:
+  - name: admin
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    passwd: "${ADMIN_PASS_HASH}"
+    ssh_authorized_keys: ["${SSH_PUBKEY}"]
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages: [curl]
+write_files:
+  - path: /etc/lightdm/lightdm.conf.d/50-homelab.conf
+    content: |
+      [Seat:*]
+      autologin-user=admin
+      autologin-session=xfce
+      user-session=xfce
+  - path: /etc/xdg/autostart/hl-tela-sempre-ligada.desktop
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Tela sempre ligada
+      Exec=xset s off -dpms
+  - path: /root/setup-desktop.sh
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      set -euxo pipefail
+      # Sem isto, a remoção do kernel em uso abre uma pergunta e trava o cloud-init.
+      export DEBIAN_FRONTEND=noninteractive
+
+      # Sem pacotes recomendados: o plymouth vinha junto e quebrava o initramfs do kernel novo.
+      apt-get install -y --no-install-recommends \
+        xfce4 xfce4-terminal lightdm lightdm-gtk-greeter xserver-xorg dbus-x11 \
+        libgl1-mesa-dri fonts-dejavu spice-vdagent firefox-esr firefox-esr-l10n-pt-br locales \
+        apache2 php libapache2-mod-php php-cli php-mysql \
+        podman netavark aardvark-dns passt uidmap nftables
+
+      sed -i 's/^# *pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /etc/locale.gen
+      locale-gen
+      update-locale LANG=pt_BR.UTF-8
+
+      # A imagem cloud usa um kernel sem drivers de vídeo; a interface precisa do completo.
+      apt-get install -y --no-install-recommends linux-image-amd64
+      apt-get -y purge linux-image-cloud-amd64 'linux-image-*-cloud-amd64'
+      update-grub
+
+      echo 'date.timezone = America/Sao_Paulo' > /etc/php/8.4/apache2/conf.d/90-homelab.ini
+      rm -f /var/www/html/index.html
+      cat > /var/www/html/index.php <<'PHP'
+      <!doctype html>
+      <html lang="pt-BR"><meta charset="utf-8"><title>Homelab - PHP</title>
+      <h1>PHP funcionando no <?= htmlspecialchars(gethostname()) ?></h1>
+      <p>PHP <?= PHP_VERSION ?> com <?= htmlspecialchars($_SERVER['SERVER_SOFTWARE']) ?></p>
+      <p>Agora: <?= date('d/m/Y H:i:s') ?></p>
+      </html>
+      PHP
+
+      systemctl set-default graphical.target
+      systemctl enable lightdm
+
+      systemctl enable podman-restart.service hl-infinite-os.service
+  # O contêiner só pode nascer depois do reboot: o kernel em uso acabou de ser removido,
+  # e sem os módulos dele o Podman não consegue usar o overlay.
+  - path: /etc/systemd/system/hl-infinite-os.service
+    content: |
+      [Unit]
+      Description=Cria o contêiner do Infinite OS
+      Wants=network-online.target
+      After=network-online.target
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      # Na LAN (rede confiável) o painel 1618 fica aberto, para o Ubuntu conseguir acessar.
+      ExecStart=/bin/sh -c 'podman container exists infinite-os || podman run -d --name infinite-os --restart=always --env PRIMARY_VHOST=debian-desktop.homelab.lan -p 8080:80 -p 8443:443 -p 1618:1618 docker.io/goinfinite/os:latest'
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - [bash, -c, "/root/setup-desktop.sh > /var/log/setup-desktop.log 2>&1"]
