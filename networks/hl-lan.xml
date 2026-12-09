@@ -1,0 +1,5 @@
+<!-- Switch LAN: L2 puro (sem IP no host). Gateway/DHCP = hl-router 10.20.0.1 -->
+<network>
+  <name>hl-lan</name>
+  <bridge name='virbr-hllan' stp='on' delay='0'/>
+</network>

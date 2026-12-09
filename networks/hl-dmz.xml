@@ -1,0 +1,5 @@
+<!-- Switch DMZ: L2 puro (sem IP no host). Gateway/DHCP = hl-router 10.30.0.1 -->
+<network>
+  <name>hl-dmz</name>
+  <bridge name='virbr-hldmz' stp='on' delay='0'/>
+</network>
