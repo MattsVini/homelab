@@ -1,0 +1,24 @@
+#cloud-config
+hostname: infinite-os
+fqdn: infinite-os.homelab.lan
+timezone: America/Sao_Paulo
+users:
+  - name: admin
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    passwd: "${ADMIN_PASS_HASH}"
+    ssh_authorized_keys: ["${SSH_PUBKEY}"]
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages: [podman, curl, unattended-upgrades]
+runcmd:
+  # Dashboard (1618) só em localhost da VM: acesso por túnel SSH, como recomenda o README
+  - >-
+    podman run -d --name infinite-os --restart=always
+    --env PRIMARY_VHOST=os.homelab.lan
+    -p 8080:80 -p 8443:443 -p 127.0.0.1:1618:1618
+    docker.io/goinfinite/os:latest
+  - systemctl enable podman-restart.service
