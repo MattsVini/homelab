@@ -1,0 +1,75 @@
+#cloud-config
+hostname: wordpress
+fqdn: wordpress.homelab.lan
+timezone: America/Sao_Paulo
+users:
+  - name: admin
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    passwd: "${ADMIN_PASS_HASH}"
+    ssh_authorized_keys: ["${SSH_PUBKEY}"]
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages:
+  - apache2
+  - mariadb-server
+  - php
+  - libapache2-mod-php
+  - php-mysql
+  - php-curl
+  - php-gd
+  - php-mbstring
+  - php-xml
+  - php-zip
+  - php-intl
+  - php-imagick
+  - curl
+  - unattended-upgrades
+write_files:
+  - path: /etc/apache2/sites-available/wordpress.conf
+    content: |
+      <VirtualHost *:80>
+        ServerName ${WP_HOST}
+        DocumentRoot /var/www/wordpress
+        <Directory /var/www/wordpress>
+          AllowOverride All
+          Require all granted
+        </Directory>
+        ErrorLog ${APACHE_LOG_DIR}/wordpress-error.log
+        CustomLog ${APACHE_LOG_DIR}/wordpress-access.log combined
+      </VirtualHost>
+  - path: /etc/php/8.4/apache2/conf.d/90-wordpress.ini
+    content: |
+      upload_max_filesize = 64M
+      post_max_size = 64M
+      memory_limit = 256M
+  - path: /root/setup-wordpress.sh
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      mysql <<SQL
+      CREATE DATABASE IF NOT EXISTS wordpress CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      CREATE USER IF NOT EXISTS 'wordpress'@'localhost' IDENTIFIED BY '${DB_PASS}';
+      GRANT ALL PRIVILEGES ON wordpress.* TO 'wordpress'@'localhost';
+      FLUSH PRIVILEGES;
+      SQL
+      curl -fsSL -o /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+      chmod +x /usr/local/bin/wp
+      install -d -o www-data -g www-data /var/www/wordpress
+      WP="sudo -u www-data /usr/local/bin/wp --path=/var/www/wordpress"
+      $WP core download --locale=pt_BR
+      $WP config create --dbname=wordpress --dbuser=wordpress --dbpass='${DB_PASS}' --dbhost=localhost --locale=pt_BR
+      $WP core install --url='http://${WP_HOST}' --title='Homelab WordPress' \
+          --admin_user='${WP_ADMIN_USER}' --admin_password='${WP_ADMIN_PASS}' \
+          --admin_email='${WP_ADMIN_EMAIL}' --skip-email
+      $WP rewrite structure '/%postname%/'
+      a2enmod rewrite
+      a2dissite 000-default
+      a2ensite wordpress
+      systemctl reload apache2
+runcmd:
+  - [bash, -c, "/root/setup-wordpress.sh > /var/log/setup-wordpress.log 2>&1"]
