@@ -198,12 +198,6 @@ how it was fixed, and what I took from it.
 - **Provisioning went wrong:** `/var/log/cloud-init-output.log` inside the VM.
 - **Ez service:** `sudo journalctl -u ez`, and `sudo ./ez <command>` inside `/var/infinite`.
 
-## How it was built
-
-This is one of three homelabs I have built. The other two I set up on my own, without AI. For this one I
-used an AI coding assistant (Claude Code) to write the scripts and cloud-init files. I decided what the lab
-should have, ran it on my machine, ran into the problems above, and worked through them. I use this README
-as my own notes, so I can explain every part of it. Script comments are in Portuguese.
 
 ## Stack
 
